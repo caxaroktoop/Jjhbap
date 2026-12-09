@@ -119,21 +119,20 @@ public class MainActivity extends Activity {
             conn.setRequestProperty("Accept", "text/html,application/xhtml+xml");
 
             int code = conn.getResponseCode();
-            if (code == 404) {
-                return "free";
-            }
             InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
             String body = in == null ? "" : readLimited(in, 900000);
             String low = body.toLowerCase(Locale.ROOT);
 
-            if (low.contains("\"statuscode\":10221")
-                    || low.contains("user_not_exist")
-                    || low.contains("couldn't find this account")
-                    || low.contains("couldn\\u0027t find this account")) {
-                return "free";
-            }
-            if (low.contains("\"uniqueid\":\"" + name + "\"")) {
+            // Сначала ищем признаки существующего аккаунта.
+            if (low.contains("\"uniqueid\":\"" + name + "\"")
+                    || low.contains("\"webapp.user-detail\":{\"statuscode\":0")
+                    || low.contains("\"followercount\"")) {
                 return "taken";
+            }
+            // Свободным считаем юз только при точном ответе TikTok "пользователь не найден".
+            // Код 404 сам по себе ничего не доказывает: так TikTok отвечает и на блокировку.
+            if (low.contains("\"webapp.user-detail\":{\"statuscode\":10221")) {
+                return "free";
             }
             return "unknown";
         } catch (Exception e) {

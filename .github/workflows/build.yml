@@ -22,15 +22,35 @@ jobs:
       - uses: android-actions/setup-android@v3
 
       - name: Build debug APK
+        id: build
+        continue-on-error: true
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          set -o pipefail
+          ./gradlew assembleDebug --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"
           cp app/build/outputs/apk/debug/app-debug.apk LovecYuza.apk
 
+      - name: Save build log to logs branch
+        if: always()
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan logs
+          git rm -rf . -q
+          tail -n 300 "$RUNNER_TEMP/build.log" > build.log || echo "no log" > build.log
+          git add build.log
+          git commit -q -m "Build log run ${{ github.run_number }}: ${{ steps.build.outcome }}"
+          git push -f origin logs
+
       - name: Publish release with APK
+        if: steps.build.outcome == 'success'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
           name: Ловец юза v${{ github.run_number }}
           files: LovecYuza.apk
           make_latest: true
+
+      - name: Fail if build failed
+        if: steps.build.outcome != 'success'
+        run: exit 1

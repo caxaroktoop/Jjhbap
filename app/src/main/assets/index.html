@@ -1,0 +1,349 @@
+<!doctype html><html lang="ru" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Ловец юза</title>
+<meta name="claude:search" content="Подборщик свободных юзернеймов для TikTok. Вводишь любимые слова, приложение собирает из них варианты юза с точками, подчёркиваниями, цифрами и приставками, проверяет правила длины и символов и даёт ссылку, чтобы открыть профиль в TikTok. Свободные и занятые варианты отмечаются и запоминаются. Тёмная тема, удобно с телефона.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&family=Unbounded:wght@500;700&display=swap">
+<style>
+/* Layout: одна колонка. Слова, настройки, затем список вариантов юза со статусами. */
+:root {
+  --bg: #f6f4f7;
+  --surface: #ffffff;
+  --fg: #1b1722;
+  --muted: #6d6578;
+  --line: #e2dde8;
+  --accent: #d81b5a;
+  --accent-fg: #ffffff;
+  --free: #0f8a5f;
+  --free-bg: #dcf5ea;
+  --taken: #b3261e;
+  --taken-bg: #fbe3e1;
+  --font-display: "Unbounded", "Arial Black", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14101a; --surface: #1e1826; --fg: #f3eff7; --muted: #a79eb5; --line: #33293f;
+    --accent: #ff4d84; --accent-fg: #14101a;
+    --free: #5ee0a8; --free-bg: #12382a; --taken: #ff8a80; --taken-bg: #3d1a1a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14101a; --surface: #1e1826; --fg: #f3eff7; --muted: #a79eb5; --line: #33293f;
+  --accent: #ff4d84; --accent-fg: #14101a;
+  --free: #5ee0a8; --free-bg: #12382a; --taken: #ff8a80; --taken-bg: #3d1a1a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+  padding-block: 20px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+main { max-width: 720px; margin: 0 auto; display: grid; gap: 26px; }
+h1, h2 { font-family: var(--font-display); text-wrap: balance; margin: 0; }
+h1 { font-size: 1.7rem; line-height: 1.15; font-weight: 700; }
+h2 { font-size: 0.95rem; font-weight: 500; letter-spacing: 0.02em; }
+.lead { color: var(--muted); margin: 8px 0 0; max-width: 60ch; }
+section { display: grid; gap: 12px; min-width: 0; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+input[type="text"], input[type="number"] {
+  font: inherit; color: var(--fg); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; min-width: 0;
+}
+input[type="text"] { flex: 1 1 180px; }
+input[type="number"] { width: 5.5rem; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button {
+  font: inherit; font-weight: 600; cursor: pointer; border-radius: 10px; padding: 9px 14px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+}
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 6px 6px 14px; }
+.chip .w { font-weight: 500; overflow-wrap: anywhere; }
+.chip .t { font-family: var(--font-mono); font-size: 0.8rem; color: var(--muted); }
+.chip button { border: 0; background: transparent; padding: 2px 8px; font-size: 1.1rem; line-height: 1; color: var(--muted); }
+.note { color: var(--muted); font-size: 0.85rem; margin: 0; }
+.opts { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.opt { display: flex; gap: 8px; align-items: center; color: var(--fg); }
+.opt input { accent-color: var(--accent); width: 18px; height: 18px; flex: none; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs button { padding: 7px 12px; font-size: 0.9rem; font-weight: 500; }
+.tabs button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.summary { color: var(--muted); font-variant-numeric: tabular-nums; }
+.list { display: grid; gap: 8px; }
+.item { display: grid; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.item.free { border-color: var(--free); }
+.item.taken { opacity: 0.6; }
+.item .top { display: flex; gap: 10px; align-items: baseline; justify-content: space-between; flex-wrap: wrap; min-width: 0; }
+.name { font-family: var(--font-mono); font-weight: 700; font-size: 1.05rem; overflow-wrap: anywhere; min-width: 0; }
+.name .at { color: var(--muted); font-weight: 500; }
+.len { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.item .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.item .acts a, .item .acts button { font-size: 0.85rem; padding: 6px 11px; font-weight: 500; }
+.item .acts a { color: var(--accent); border: 1px solid var(--accent); border-radius: 10px; text-decoration: none; display: inline-flex; align-items: center; }
+.item .acts button[aria-pressed="true"].f { background: var(--free-bg); color: var(--free); border-color: var(--free); }
+.item .acts button[aria-pressed="true"].t { background: var(--taken-bg); color: var(--taken); border-color: var(--taken); }
+.empty { color: var(--muted); padding: 18px; text-align: center; border: 1px dashed var(--line); border-radius: 12px; }
+.theme { justify-self: start; }
+</style>
+
+<main>
+  <header>
+    <h1>Ловец юза</h1>
+    <p class="lead">Впиши любимые слова. Приложение соберёт из них варианты юзернейма для TikTok, а ты отметишь, какие свободны.</p>
+  </header>
+
+  <section>
+    <h2>Мои слова</h2>
+    <form class="row" id="addForm">
+      <input type="text" id="newWord" placeholder="Например: неон или neon" autocomplete="off" aria-label="Новое слово">
+      <button class="primary" type="submit">Добавить</button>
+    </form>
+    <div class="chips" id="chips"></div>
+    <p class="note">Слова сейчас примерные. Удали и добавь свои. Русские слова переводятся в латиницу, потому что юз в TikTok пишется латиницей, цифрами, точкой и подчёркиванием.</p>
+  </section>
+
+  <section>
+    <h2>Как собирать</h2>
+    <div class="opts">
+      <label class="opt" for="oJoin"><input type="checkbox" id="oJoin" checked> Слитно (neonvibe)</label>
+      <label class="opt" for="oUnd"><input type="checkbox" id="oUnd" checked> С подчёркиванием (neon_vibe)</label>
+      <label class="opt" for="oDot"><input type="checkbox" id="oDot"> С точкой (neon.vibe)</label>
+      <label class="opt" for="oPre"><input type="checkbox" id="oPre" checked> Приставки (its, the, real)</label>
+      <label class="opt" for="oSuf"><input type="checkbox" id="oSuf" checked> Окончания (tv, hq, official)</label>
+      <label class="opt" for="oNum"><input type="checkbox" id="oNum" checked> Цифры (neon7, neon99)</label>
+      <label class="opt" for="oDbl"><input type="checkbox" id="oDbl"> Удвоить последнюю букву (neonn)</label>
+    </div>
+    <div class="row">
+      <label for="maxLen">Макс. длина</label>
+      <input type="number" id="maxLen" min="3" max="24" value="14">
+    </div>
+  </section>
+
+  <section>
+    <h2>Варианты юза</h2>
+    <div class="tabs" role="group" aria-label="Фильтр">
+      <button type="button" data-f="all" aria-pressed="true">Все</button>
+      <button type="button" data-f="free" aria-pressed="false">Свободные</button>
+      <button type="button" data-f="new" aria-pressed="false">Не проверены</button>
+      <button type="button" data-f="taken" aria-pressed="false">Занятые</button>
+    </div>
+    <div class="row">
+      <span class="summary" id="summary" aria-live="polite"></span>
+      <button type="button" id="shuffle">Перемешать</button>
+    </div>
+    <div class="list" id="list"></div>
+    <div class="row"><button type="button" id="more" hidden>Показать ещё</button></div>
+    <p class="note">Кнопка «Проверить» открывает профиль в TikTok в новой вкладке. Если там написано, что аккаунт не найден, юз, скорее всего, свободен. Страница сама TikTok не проверяет, поэтому статус отмечаешь ты. Даже у свободного юза бывают ограничения: недавно удалённые и зарезервированные имена зарегистрировать не получится.</p>
+  </section>
+
+  <button class="theme" type="button" id="theme">Сменить тему</button>
+</main>
+
+<script>
+(function () {
+  var DEFAULT_WORDS = ["неон", "вайб", "сакура"];
+  var WORDS_KEY = "lovec-yuza-words-v2";
+  var STAT_KEY = "lovec-yuza-status-v2";
+  var PAGE = 30;
+  var PREFIX = ["its", "the", "real", "not"];
+  var SUFFIX = ["tv", "hq", "xx", "official"];
+  var NUMS = ["1", "7", "01", "77", "99"];
+  var MAP = { "а":"a","б":"b","в":"v","г":"g","д":"d","е":"e","ё":"e","ж":"zh","з":"z","и":"i","й":"y","к":"k","л":"l","м":"m","н":"n","о":"o","п":"p","р":"r","с":"s","т":"t","у":"u","ф":"f","х":"h","ц":"ts","ч":"ch","ш":"sh","щ":"sch","ъ":"","ы":"y","ь":"","э":"e","ю":"yu","я":"ya" };
+
+  var words = [], status = {}, filter = "all", shown = PAGE, order = null, all = [];
+
+  function loadJSON(k, fallback) {
+    try { var r = localStorage.getItem(k); if (r) return JSON.parse(r); } catch (e) {}
+    return fallback;
+  }
+  function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+  function norm(s) {
+    var out = "";
+    s = s.toLowerCase();
+    for (var i = 0; i < s.length; i++) {
+      var ch = s.charAt(i);
+      out += (MAP.hasOwnProperty(ch) ? MAP[ch] : ch);
+    }
+    return out.replace(/[^a-z0-9]/g, "");
+  }
+
+  function $(id) { return document.getElementById(id); }
+  var elChips = $("chips"), elList = $("list"), elSummary = $("summary"), elMore = $("more");
+
+  function opt(id) { return $(id).checked; }
+
+  function generate() {
+    var base = [];
+    words.forEach(function (w) { var n = norm(w); if (n && base.indexOf(n) === -1) base.push(n); });
+    var max = Math.min(24, Math.max(3, parseInt($("maxLen").value, 10) || 14));
+    var seps = [];
+    if (opt("oJoin")) seps.push("");
+    if (opt("oUnd")) seps.push("_");
+    if (opt("oDot")) seps.push(".");
+    if (!seps.length) seps.push("");
+    var set = {};
+    function add(s) {
+      if (s.length < 2 || s.length > max) return;
+      if (!/^[a-z0-9_.]+$/.test(s)) return;
+      if (s.charAt(s.length - 1) === "." || s.indexOf("..") !== -1) return;
+      set[s] = 1;
+    }
+    base.forEach(function (w) {
+      add(w);
+      if (opt("oUnd")) { add(w + "_"); add("_" + w); }
+      if (opt("oDbl")) add(w + w.charAt(w.length - 1));
+      seps.forEach(function (sep) {
+        if (opt("oPre")) PREFIX.forEach(function (p) { add(p + sep + w); });
+        if (opt("oSuf")) SUFFIX.forEach(function (x) { add(w + sep + x); });
+      });
+      if (opt("oNum")) NUMS.forEach(function (n) {
+        add(w + n);
+        if (opt("oUnd")) add(w + "_" + n);
+      });
+    });
+    base.forEach(function (a) {
+      base.forEach(function (b) {
+        if (a === b) return;
+        seps.forEach(function (sep) {
+          add(a + sep + b);
+          if (opt("oNum")) NUMS.forEach(function (n) { add(a + sep + b + n); });
+        });
+      });
+    });
+    var arr = Object.keys(set);
+    arr.sort(function (x, y) { return x.length - y.length || (x < y ? -1 : 1); });
+    return arr;
+  }
+
+  function renderChips() {
+    elChips.innerHTML = "";
+    if (!words.length) {
+      var p = document.createElement("p"); p.className = "note"; p.textContent = "Список пуст. Добавь первое слово.";
+      elChips.appendChild(p); return;
+    }
+    words.forEach(function (w, i) {
+      var chip = document.createElement("span"); chip.className = "chip";
+      var a = document.createElement("span"); a.className = "w"; a.textContent = w;
+      chip.appendChild(a);
+      var n = norm(w);
+      if (n !== w.toLowerCase()) {
+        var t = document.createElement("span"); t.className = "t"; t.textContent = n || "не подходит";
+        chip.appendChild(t);
+      }
+      var d = document.createElement("button"); d.type = "button"; d.textContent = "×";
+      d.setAttribute("aria-label", "Удалить слово " + w);
+      d.addEventListener("click", function () { words.splice(i, 1); saveJSON(WORDS_KEY, words); rebuild(); });
+      chip.appendChild(d);
+      elChips.appendChild(chip);
+    });
+  }
+
+  function visibleList() {
+    var src = order || all;
+    return src.filter(function (n) {
+      var s = status[n];
+      if (filter === "free") return s === "free";
+      if (filter === "taken") return s === "taken";
+      if (filter === "new") return !s;
+      return true;
+    });
+  }
+
+  function renderList() {
+    var vis = visibleList();
+    var freeCount = all.filter(function (n) { return status[n] === "free"; }).length;
+    var takenCount = all.filter(function (n) { return status[n] === "taken"; }).length;
+    elSummary.textContent = "Вариантов: " + all.length + ". Свободных: " + freeCount + ". Занятых: " + takenCount + ".";
+    elList.innerHTML = "";
+    if (!vis.length) {
+      var e = document.createElement("div"); e.className = "empty";
+      e.textContent = all.length ? "В этой вкладке пока пусто." : "Добавь хотя бы одно слово, чтобы получить варианты.";
+      elList.appendChild(e); elMore.hidden = true; return;
+    }
+    vis.slice(0, shown).forEach(function (n) {
+      var s = status[n] || "";
+      var item = document.createElement("div"); item.className = "item " + s;
+      var top = document.createElement("div"); top.className = "top";
+      var nm = document.createElement("span"); nm.className = "name";
+      var at = document.createElement("span"); at.className = "at"; at.textContent = "@";
+      nm.appendChild(at); nm.appendChild(document.createTextNode(n));
+      var ln = document.createElement("span"); ln.className = "len"; ln.textContent = n.length + " симв.";
+      top.appendChild(nm); top.appendChild(ln);
+      var acts = document.createElement("div"); acts.className = "acts";
+      var link = document.createElement("a");
+      link.href = "https://www.tiktok.com/@" + encodeURIComponent(n);
+      link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = "Проверить в TikTok";
+      var f = document.createElement("button"); f.type = "button"; f.className = "f"; f.textContent = "Свободен";
+      f.setAttribute("aria-pressed", s === "free" ? "true" : "false"); f.dataset.n = n; f.dataset.s = "free";
+      var t = document.createElement("button"); t.type = "button"; t.className = "t"; t.textContent = "Занят";
+      t.setAttribute("aria-pressed", s === "taken" ? "true" : "false"); t.dataset.n = n; t.dataset.s = "taken";
+      var c = document.createElement("button"); c.type = "button"; c.className = "copy"; c.textContent = "Копировать"; c.dataset.n = n;
+      acts.appendChild(link); acts.appendChild(f); acts.appendChild(t); acts.appendChild(c);
+      item.appendChild(top); item.appendChild(acts);
+      elList.appendChild(item);
+    });
+    elMore.hidden = vis.length <= shown;
+  }
+
+  function rebuild() {
+    all = generate(); order = null; shown = PAGE;
+    renderChips(); renderList();
+  }
+
+  elList.addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    var n = b.dataset.n;
+    if (b.classList.contains("copy")) {
+      var old = b.textContent;
+      function done(m) { b.textContent = m; setTimeout(function () { b.textContent = old; }, 1300); }
+      try { navigator.clipboard.writeText(n).then(function () { done("Скопировано"); }, function () { done("Не вышло"); }); }
+      catch (err) { done("Не вышло"); }
+      return;
+    }
+    var s = b.dataset.s;
+    if (status[n] === s) delete status[n]; else status[n] = s;
+    saveJSON(STAT_KEY, status);
+    renderList();
+  });
+
+  $("addForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var v = $("newWord").value.trim().toLowerCase();
+    if (v && norm(v) && words.indexOf(v) === -1) { words.push(v); saveJSON(WORDS_KEY, words); }
+    $("newWord").value = "";
+    rebuild();
+  });
+  ["oJoin","oUnd","oDot","oPre","oSuf","oNum","oDbl","maxLen"].forEach(function (id) { $(id).addEventListener("change", rebuild); });
+  document.querySelectorAll(".tabs button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      filter = b.dataset.f; shown = PAGE;
+      document.querySelectorAll(".tabs button").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+      renderList();
+    });
+  });
+  $("shuffle").addEventListener("click", function () {
+    var a = all.slice();
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    order = a; shown = PAGE; renderList();
+  });
+  elMore.addEventListener("click", function () { shown += PAGE; renderList(); });
+  $("theme").addEventListener("click", function () {
+    var root = document.documentElement;
+    var dark = root.getAttribute("data-theme") === "dark" ||
+      (!root.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    root.setAttribute("data-theme", dark ? "light" : "dark");
+  });
+
+  var saved = loadJSON(WORDS_KEY, null);
+  words = Array.isArray(saved) ? saved : DEFAULT_WORDS.slice();
+  var st = loadJSON(STAT_KEY, {});
+  status = (st && typeof st === "object") ? st : {};
+  rebuild();
+})();
+</script>
+</html>

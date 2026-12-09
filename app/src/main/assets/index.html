@@ -88,6 +88,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
 .item .acts button[aria-pressed="true"].t { background: var(--taken-bg); color: var(--taken); border-color: var(--taken); }
 .empty { color: var(--muted); padding: 18px; text-align: center; border: 1px dashed var(--line); border-radius: 12px; }
 .theme { justify-self: start; }
+.item .acts a.claim { background: var(--accent); color: var(--accent-fg); }
 </style>
 
 <main>
@@ -289,6 +290,13 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
       t.setAttribute("aria-pressed", s === "taken" ? "true" : "false"); t.dataset.n = n; t.dataset.s = "taken";
       var c = document.createElement("button"); c.type = "button"; c.className = "copy"; c.textContent = "Копировать"; c.dataset.n = n;
       acts.appendChild(link); acts.appendChild(f); acts.appendChild(t); acts.appendChild(c);
+      if (s === "free") {
+        var claim = document.createElement("a");
+        claim.className = "claim"; claim.href = "https://www.tiktok.com/signup";
+        claim.target = "_blank"; claim.rel = "noopener noreferrer";
+        claim.textContent = "Занять этот юз"; claim.dataset.n = n;
+        acts.appendChild(claim);
+      }
       item.appendChild(top); item.appendChild(acts);
       elList.appendChild(item);
     });
@@ -301,6 +309,13 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
   }
 
   elList.addEventListener("click", function (e) {
+    var cl = e.target.closest("a.claim");
+    if (cl) {
+      try { navigator.clipboard.writeText(cl.dataset.n); } catch (err) {}
+      var inf = document.getElementById("autoInfo");
+      if (inf) inf.textContent = "Юз @" + cl.dataset.n + " скопирован. Зарегистрируйся в TikTok, потом открой Профиль > Изменить профиль > Имя пользователя и вставь его.";
+      return;
+    }
     var b = e.target.closest("button"); if (!b) return;
     var n = b.dataset.n;
     if (b.classList.contains("copy")) {

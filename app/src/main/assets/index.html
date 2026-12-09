@@ -132,12 +132,17 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
       <button type="button" data-f="taken" aria-pressed="false">Занятые</button>
     </div>
     <div class="row">
+      <button type="button" class="primary" id="auto">Найти свободные</button>
+      <button type="button" id="stop" hidden>Остановить</button>
+    </div>
+    <div class="summary" id="autoInfo" aria-live="polite"></div>
+    <div class="row">
       <span class="summary" id="summary" aria-live="polite"></span>
       <button type="button" id="shuffle">Перемешать</button>
     </div>
     <div class="list" id="list"></div>
     <div class="row"><button type="button" id="more" hidden>Показать ещё</button></div>
-    <p class="note">Кнопка «Проверить» открывает профиль в TikTok в новой вкладке. Если там написано, что аккаунт не найден, юз, скорее всего, свободен. Страница сама TikTok не проверяет, поэтому статус отмечаешь ты. Даже у свободного юза бывают ограничения: недавно удалённые и зарезервированные имена зарегистрировать не получится.</p>
+    <p class="note">Кнопка «Проверить» открывает профиль в TikTok в новой вкладке. Если там написано, что аккаунт не найден, юз, скорее всего, свободен. Кнопка «Найти свободные» проверяет варианты сама, а статус можно поменять вручную. Автопроверка может ошибаться, поэтому перед регистрацией открой профиль сам. Даже у свободного юза бывают ограничения: недавно удалённые и зарезервированные имена зарегистрировать не получится.</p>
   </section>
 
   <button class="theme" type="button" id="theme">Сменить тему</button>
@@ -262,7 +267,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
     elList.innerHTML = "";
     if (!vis.length) {
       var e = document.createElement("div"); e.className = "empty";
-      e.textContent = all.length ? "В этой вкладке пока пусто." : "Добавь хотя бы одно слово, чтобы получить варианты.";
+      e.textContent = all.length ? (filter === "free" ? "Свободных пока нет. Нажми «Найти свободные» выше." : "В этой вкладке пока пусто.") : "Добавь хотя бы одно слово, чтобы получить варианты.";
       elList.appendChild(e); elMore.hidden = true; return;
     }
     vis.slice(0, shown).forEach(function (n) {
@@ -337,6 +342,58 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
     var dark = root.getAttribute("data-theme") === "dark" ||
       (!root.getAttribute("data-theme") && window.matchMedia("(prefers-color-scheme: dark)").matches);
     root.setAttribute("data-theme", dark ? "light" : "dark");
+  });
+
+  /* Автопроверка: работает только внутри Android-приложения (мост LovecAndroid). */
+  var TARGET = 10, running = false, queue = [], pendingName = null, pendingTimer = null;
+  var found = 0, checkedN = 0, unknownRow = 0;
+  var elAuto = $("auto"), elStop = $("stop"), elInfo = $("autoInfo");
+
+  function setInfo(t) { elInfo.textContent = t; }
+  function stopAuto(msg) {
+    running = false; pendingName = null; clearTimeout(pendingTimer);
+    elAuto.hidden = false; elStop.hidden = true;
+    setInfo(msg);
+  }
+  function nextCheck() {
+    if (!running) return;
+    if (found >= TARGET) { stopAuto("Готово. Найдено свободных: " + found + ". Проверено: " + checkedN + "."); return; }
+    if (!queue.length) { stopAuto("Варианты закончились. Свободных: " + found + ", проверено: " + checkedN + ". Добавь слова или включи больше способов сборки."); return; }
+    var name = queue.shift();
+    if (status[name]) { nextCheck(); return; }
+    pendingName = name;
+    setInfo("Проверяю @" + name + "... Проверено: " + checkedN + ", свободных: " + found + ".");
+    clearTimeout(pendingTimer);
+    pendingTimer = setTimeout(function () { window.__yuzResult(name, "unknown"); }, 15000);
+    try { window.LovecAndroid.check(name); } catch (e) { window.__yuzResult(name, "unknown"); }
+  }
+  window.__yuzResult = function (name, res) {
+    if (!running || pendingName !== name) return;
+    clearTimeout(pendingTimer); pendingName = null;
+    checkedN++;
+    if (res === "free") { status[name] = "free"; found++; unknownRow = 0; }
+    else if (res === "taken") { status[name] = "taken"; unknownRow = 0; }
+    else { unknownRow++; }
+    saveJSON(STAT_KEY, status);
+    renderList();
+    if (unknownRow >= 5) {
+      stopAuto("TikTok не отвечает или просит проверку. Попробуй позже или проверяй вручную кнопкой «Проверить в TikTok». Свободных найдено: " + found + ".");
+      return;
+    }
+    setTimeout(nextCheck, 700);
+  };
+  elAuto.addEventListener("click", function () {
+    if (!window.LovecAndroid) { setInfo("Автопроверка работает только в Android-приложении."); return; }
+    queue = (order || all).filter(function (n) { return !status[n]; });
+    if (!queue.length) { setInfo("Все варианты уже проверены. Добавь слова или измени способы сборки."); return; }
+    running = true; found = 0; checkedN = 0; unknownRow = 0;
+    elAuto.hidden = true; elStop.hidden = false;
+    var freeTab = document.querySelector('.tabs button[data-f="free"]');
+    if (freeTab) freeTab.click();
+    nextCheck();
+  });
+  elStop.addEventListener("click", function () {
+    stopAuto("Остановлено. Свободных найдено: " + found + ", проверено: " + checkedN + ".");
   });
 
   var saved = loadJSON(WORDS_KEY, null);

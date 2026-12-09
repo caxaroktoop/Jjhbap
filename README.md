@@ -1,5 +1,9 @@
 # Ловец юза (Android)
 
+[![Скачать APK](https://img.shields.io/badge/%E2%AC%87%20%D0%A1%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C%20APK-ff4d84?style=for-the-badge)](https://github.com/caxaroktoop/Jjhbap/releases/latest/download/LovecYuza.apk)
+
+Кнопка выше скачивает последнюю собранную версию сразу на телефон. Если пишет «Not Found», сборка ещё не закончилась: загляни во вкладку Actions и подожди несколько минут.
+
 Приложение подбирает юзернеймы для TikTok из твоих любимых слов.
 
 ## Как получить APK

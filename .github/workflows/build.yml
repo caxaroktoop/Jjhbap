@@ -15,11 +15,17 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-java@v4
+        id: java
         with:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses
+        id: sdk
+        continue-on-error: true
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: Build debug APK
         id: build
@@ -37,7 +43,8 @@ jobs:
           git config user.email "github-actions@users.noreply.github.com"
           git checkout --orphan logs
           git rm -rf . -q
-          tail -n 300 "$RUNNER_TEMP/build.log" > build.log || echo "no log" > build.log
+          echo "java=${{ steps.java.outcome }} sdk=${{ steps.sdk.outcome }} build=${{ steps.build.outcome }}" > build.log
+          tail -n 300 "$RUNNER_TEMP/build.log" >> build.log || echo "no log" >> build.log
           git add build.log
           git commit -q -m "Build log run ${{ github.run_number }}: ${{ steps.build.outcome }}"
           git push -f origin logs

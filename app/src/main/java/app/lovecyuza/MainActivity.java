@@ -1,9 +1,14 @@
 package app.lovecyuza;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
@@ -14,23 +19,15 @@ import android.webkit.WebViewClient;
 
 import androidx.webkit.WebViewAssetLoader;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
 
     private static final String HOST = "appassets.androidplatform.net";
-    private static final String UA =
-            "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 "
-                    + "(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
 
     private WebView web;
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
@@ -38,6 +35,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+        }
 
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .setDomain(HOST)
@@ -80,14 +83,42 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Мост для страницы: проверяет юз в TikTok и возвращает результат в JavaScript. */
+    private SharedPreferences prefs() {
+        return getSharedPreferences(WatchWorker.PREFS, Context.MODE_PRIVATE);
+    }
+
+    /** Оставляет только корректные юзы без повторов, не больше 20. */
+    private static JSONArray clean(String json) {
+        JSONArray out = new JSONArray();
+        try {
+            JSONArray in = new JSONArray(json);
+            for (int i = 0; i < in.length() && out.length() < 20; i++) {
+                String n = in.optString(i, "");
+                if (n.matches("[a-z0-9_.]{2,24}") && !n.endsWith(".") && !n.contains("..")) {
+                    boolean dup = false;
+                    for (int j = 0; j < out.length(); j++) {
+                        if (n.equals(out.optString(j))) {
+                            dup = true;
+                        }
+                    }
+                    if (!dup) {
+                        out.put(n);
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    /** Мост для страницы. */
     private class Bridge {
         @JavascriptInterface
         public void check(final String name) {
             pool.execute(new Runnable() {
                 @Override
                 public void run() {
-                    final String result = probe(name);
+                    final String result = Prober.probe(name);
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
@@ -101,61 +132,45 @@ public class MainActivity extends Activity {
                 }
             });
         }
-    }
 
-    /** Возвращает "free", "taken" или "unknown". */
-    private static String probe(String name) {
-        if (name == null || !name.matches("[a-z0-9_.]{2,24}")) {
-            return "unknown";
+        @JavascriptInterface
+        public String getWatch() {
+            return prefs().getString("watch", "[]");
         }
-        HttpURLConnection conn = null;
-        try {
-            conn = (HttpURLConnection) new URL("https://www.tiktok.com/@" + name).openConnection();
-            conn.setInstanceFollowRedirects(true);
-            conn.setConnectTimeout(10000);
-            conn.setReadTimeout(10000);
-            conn.setRequestProperty("User-Agent", UA);
-            conn.setRequestProperty("Accept-Language", "en-US,en;q=0.9");
-            conn.setRequestProperty("Accept", "text/html,application/xhtml+xml");
 
-            int code = conn.getResponseCode();
-            InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-            String body = in == null ? "" : readLimited(in, 900000);
-            String low = body.toLowerCase(Locale.ROOT);
-
-            // Сначала ищем признаки существующего аккаунта.
-            if (low.contains("\"uniqueid\":\"" + name + "\"")
-                    || low.contains("\"webapp.user-detail\":{\"statuscode\":0")
-                    || low.contains("\"followercount\"")) {
-                return "taken";
-            }
-            // Свободным считаем юз только при точном ответе TikTok "пользователь не найден".
-            // Код 404 сам по себе ничего не доказывает: так TikTok отвечает и на блокировку.
-            if (low.contains("\"webapp.user-detail\":{\"statuscode\":10221")) {
-                return "free";
-            }
-            return "unknown";
-        } catch (Exception e) {
-            return "unknown";
-        } finally {
-            if (conn != null) {
-                conn.disconnect();
-            }
+        @JavascriptInterface
+        public void setWatch(String json) {
+            JSONArray list = clean(json);
+            prefs().edit().putString("watch", list.toString()).apply();
+            WatchWorker.schedule(MainActivity.this, list.length() > 0);
         }
-    }
 
-    private static String readLimited(InputStream in, int limit) throws Exception {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        int n;
-        try {
-            while ((n = in.read(buf)) != -1 && out.size() < limit) {
-                out.write(buf, 0, n);
-            }
-        } finally {
-            in.close();
+        @JavascriptInterface
+        public String getFound() {
+            return prefs().getString("found", "[]");
         }
-        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+
+        @JavascriptInterface
+        public void removeFound(String name) {
+            JSONArray old = clean(prefs().getString("found", "[]"));
+            JSONArray out = new JSONArray();
+            for (int i = 0; i < old.length(); i++) {
+                if (!old.optString(i).equals(name)) {
+                    out.put(old.optString(i));
+                }
+            }
+            prefs().edit().putString("found", out.toString()).apply();
+        }
+
+        @JavascriptInterface
+        public void checkNow() {
+            WatchWorker.runOnce(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void testNotify() {
+            WatchWorker.notifyFree(MainActivity.this, "test");
+        }
     }
 
     @Override

@@ -125,6 +125,21 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
   </section>
 
   <section>
+    <h2>Следить за юзом</h2>
+    <form class="row" id="watchForm">
+      <input type="text" id="watchName" placeholder="Нужный юз, например aku" autocomplete="off" aria-label="Юз для слежки">
+      <button class="primary" type="submit">Следить</button>
+    </form>
+    <div class="chips" id="watchChips"></div>
+    <div class="list" id="foundBox"></div>
+    <div class="row">
+      <button type="button" id="watchNow">Проверить сейчас</button>
+      <button type="button" id="notifTest">Проверить уведомления</button>
+    </div>
+    <p class="note" id="watchNote">Приложение проверяет эти юзы в фоне примерно раз в 15 минут. Когда юз освободится, придёт 5 уведомлений подряд. На некоторых телефонах (например, Xiaomi) нужно разрешить приложению автозапуск и убрать ограничение батареи, иначе система остановит проверку.</p>
+  </section>
+
+  <section>
     <h2>Варианты юза</h2>
     <div class="tabs" role="group" aria-label="Фильтр">
       <button type="button" data-f="all" aria-pressed="true">Все</button>
@@ -290,6 +305,10 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
       t.setAttribute("aria-pressed", s === "taken" ? "true" : "false"); t.dataset.n = n; t.dataset.s = "taken";
       var c = document.createElement("button"); c.type = "button"; c.className = "copy"; c.textContent = "Копировать"; c.dataset.n = n;
       acts.appendChild(link); acts.appendChild(f); acts.appendChild(t); acts.appendChild(c);
+      if (s !== "free") {
+        var wb = document.createElement("button"); wb.type = "button"; wb.className = "watchbtn";
+        wb.textContent = "Следить"; wb.dataset.n = n; acts.appendChild(wb);
+      }
       if (s === "free") {
         var claim = document.createElement("a");
         claim.className = "claim"; claim.href = "https://www.tiktok.com/signup";
@@ -318,6 +337,12 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
     }
     var b = e.target.closest("button"); if (!b) return;
     var n = b.dataset.n;
+    if (b.classList.contains("watchbtn")) {
+      if (!window.LovecAndroid) { document.getElementById("watchNote").textContent = "Слежка работает только в Android-приложении."; return; }
+      addWatch(n);
+      b.textContent = "Слежу";
+      return;
+    }
     if (b.classList.contains("copy")) {
       var old = b.textContent;
       function done(m) { b.textContent = m; setTimeout(function () { b.textContent = old; }, 1300); }
@@ -409,6 +434,91 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
   });
   elStop.addEventListener("click", function () {
     stopAuto("Остановлено. Свободных найдено: " + found + ", проверено: " + checkedN + ".");
+  });
+
+  /* Слежка за юзом: проверка в фоне и уведомления, только в Android-приложении. */
+  var bridge = window.LovecAndroid;
+  var watchList = [], foundList = [];
+  var elWatchChips = $("watchChips"), elFound = $("foundBox"), elWatchNote = $("watchNote");
+  var WATCH_NOTE = elWatchNote.textContent;
+
+  function readBridge(fn) { try { var r = JSON.parse(bridge[fn]()); return Array.isArray(r) ? r : []; } catch (e) { return []; } }
+  function saveWatch() { try { bridge.setWatch(JSON.stringify(watchList)); } catch (e) {} }
+  function cleanName(s) {
+    s = s.toLowerCase().replace(/^@/, "");
+    var o = "";
+    for (var i = 0; i < s.length; i++) { var ch = s.charAt(i); o += (MAP.hasOwnProperty(ch) ? MAP[ch] : ch); }
+    return o.replace(/[^a-z0-9_.]/g, "");
+  }
+  function renderWatch() {
+    elWatchChips.innerHTML = "";
+    watchList.forEach(function (n, i) {
+      var chip = document.createElement("span"); chip.className = "chip";
+      var w = document.createElement("span"); w.className = "w"; w.textContent = "@" + n;
+      var d = document.createElement("button"); d.type = "button"; d.textContent = "×";
+      d.setAttribute("aria-label", "Перестать следить за " + n);
+      d.addEventListener("click", function () { watchList.splice(i, 1); saveWatch(); renderWatch(); });
+      chip.appendChild(w); chip.appendChild(d); elWatchChips.appendChild(chip);
+    });
+    elFound.innerHTML = "";
+    foundList.forEach(function (n) {
+      var item = document.createElement("div"); item.className = "item free";
+      var top = document.createElement("div"); top.className = "top";
+      var nm = document.createElement("span"); nm.className = "name"; nm.textContent = "@" + n + " освободился";
+      top.appendChild(nm);
+      var acts = document.createElement("div"); acts.className = "acts";
+      var claim = document.createElement("a"); claim.className = "claim"; claim.href = "https://www.tiktok.com/signup";
+      claim.target = "_blank"; claim.rel = "noopener noreferrer"; claim.textContent = "Занять этот юз"; claim.dataset.n = n;
+      var rm = document.createElement("button"); rm.type = "button"; rm.textContent = "Убрать";
+      rm.addEventListener("click", function () {
+        try { bridge.removeFound(n); } catch (e) {}
+        foundList = foundList.filter(function (x) { return x !== n; }); renderWatch();
+      });
+      acts.appendChild(claim); acts.appendChild(rm);
+      item.appendChild(top); item.appendChild(acts); elFound.appendChild(item);
+    });
+  }
+  function refreshWatch() {
+    if (!bridge) return;
+    watchList = readBridge("getWatch"); foundList = readBridge("getFound"); renderWatch();
+  }
+  function addWatch(raw) {
+    var n = cleanName(raw);
+    if (n.length < 2 || n.length > 24 || n.slice(-1) === "." || n.indexOf("..") !== -1) {
+      elWatchNote.textContent = "Такой юз не подойдёт. Нужно от 2 до 24 символов: латиница, цифры, точка и подчёркивание.";
+      return;
+    }
+    elWatchNote.textContent = WATCH_NOTE;
+    if (watchList.indexOf(n) === -1) { watchList.push(n); saveWatch(); }
+    renderWatch();
+  }
+  if (!bridge) {
+    elWatchNote.textContent = "Слежка работает только в Android-приложении.";
+    ["watchName", "watchNow", "notifTest"].forEach(function (id) { $(id).disabled = true; });
+    document.querySelector("#watchForm button").disabled = true;
+  } else {
+    refreshWatch();
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) refreshWatch(); });
+  }
+  $("watchForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (!bridge) return;
+    addWatch($("watchName").value); $("watchName").value = "";
+  });
+  $("watchNow").addEventListener("click", function () {
+    if (!bridge) return;
+    try { bridge.checkNow(); } catch (e) {}
+    elWatchNote.textContent = "Проверка запущена. Если юз свободен, придут уведомления.";
+    setTimeout(refreshWatch, 20000);
+  });
+  $("notifTest").addEventListener("click", function () {
+    if (!bridge) return;
+    try { bridge.testNotify(); } catch (e) {}
+    elWatchNote.textContent = "Отправил 5 тестовых уведомлений. Если их нет, разреши уведомления для приложения в настройках телефона.";
+  });
+  elFound.addEventListener("click", function (e) {
+    var cl = e.target.closest("a.claim");
+    if (cl) { try { navigator.clipboard.writeText(cl.dataset.n); } catch (err) {} }
   });
 
   var saved = loadJSON(WORDS_KEY, null);

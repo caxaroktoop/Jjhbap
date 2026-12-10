@@ -330,6 +330,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
   elList.addEventListener("click", function (e) {
     var cl = e.target.closest("a.claim");
     if (cl) {
+      if (window.LovecAndroid) { e.preventDefault(); try { window.LovecAndroid.claim(cl.dataset.n); } catch (err) {} return; }
       try { navigator.clipboard.writeText(cl.dataset.n); } catch (err) {}
       var inf = document.getElementById("autoInfo");
       if (inf) inf.textContent = "Юз @" + cl.dataset.n + " скопирован. Зарегистрируйся в TikTok, потом открой Профиль > Изменить профиль > Имя пользователя и вставь его.";
@@ -518,7 +519,10 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
   });
   elFound.addEventListener("click", function (e) {
     var cl = e.target.closest("a.claim");
-    if (cl) { try { navigator.clipboard.writeText(cl.dataset.n); } catch (err) {} }
+    if (cl) {
+      if (window.LovecAndroid) { e.preventDefault(); try { window.LovecAndroid.claim(cl.dataset.n); } catch (err) {} return; }
+      try { navigator.clipboard.writeText(cl.dataset.n); } catch (err) {}
+    }
   });
 
   var saved = loadJSON(WORDS_KEY, null);

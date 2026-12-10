@@ -3,19 +3,31 @@ package app.lovecyuza;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.graphics.Color;
 import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.webkit.WebViewAssetLoader;
 
@@ -29,7 +41,16 @@ public class MainActivity extends Activity {
 
     private static final String HOST = "appassets.androidplatform.net";
 
+    private static final String MOBILE_UA =
+            "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 "
+                    + "(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
+
     private WebView web;
+    private FrameLayout root;
+    private LinearLayout signupPane;
+    private WebView signupWeb;
+    private TextView signupTitle;
+    private String claimName = "";
     private final ExecutorService pool = Executors.newSingleThreadExecutor();
 
     @Override
@@ -48,7 +69,10 @@ public class MainActivity extends Activity {
                 .build();
 
         web = new WebView(this);
-        setContentView(web);
+        root = new FrameLayout(this);
+        root.addView(web, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
 
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -80,6 +104,97 @@ public class MainActivity extends Activity {
             web.loadUrl("https://" + HOST + "/assets/index.html");
         } else {
             web.restoreState(savedInstanceState);
+        }
+    }
+
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private void copyClaim() {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText("username", claimName));
+            Toast.makeText(this, "Скопировано: " + claimName, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** Окно регистрации TikTok внутри приложения. Данные и подтверждения вводишь ты сам. */
+    private void showSignup(String name) {
+        claimName = name;
+        if (signupPane == null) {
+            signupPane = new LinearLayout(this);
+            signupPane.setOrientation(LinearLayout.VERTICAL);
+            signupPane.setBackgroundColor(Color.parseColor("#14101A"));
+
+            LinearLayout bar = new LinearLayout(this);
+            bar.setOrientation(LinearLayout.HORIZONTAL);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            bar.setPadding(dp(12), dp(8), dp(8), dp(8));
+
+            signupTitle = new TextView(this);
+            signupTitle.setTextColor(Color.WHITE);
+            signupTitle.setTextSize(15);
+            bar.addView(signupTitle, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            Button copy = new Button(this);
+            copy.setText("Копировать");
+            copy.setAllCaps(false);
+            copy.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    copyClaim();
+                }
+            });
+            bar.addView(copy);
+
+            Button close = new Button(this);
+            close.setText("Закрыть");
+            close.setAllCaps(false);
+            close.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    hideSignup();
+                }
+            });
+            bar.addView(close);
+
+            signupPane.addView(bar, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            TextView hint = new TextView(this);
+            hint.setTextColor(Color.parseColor("#A79EB5"));
+            hint.setTextSize(13);
+            hint.setPadding(dp(12), 0, dp(12), dp(8));
+            hint.setText("Зарегистрируйся как обычно. Потом открой Профиль > Изменить профиль > "
+                    + "Имя пользователя и вставь скопированный юз.");
+            signupPane.addView(hint);
+
+            signupWeb = new WebView(this);
+            WebSettings ws = signupWeb.getSettings();
+            ws.setJavaScriptEnabled(true);
+            ws.setDomStorageEnabled(true);
+            ws.setUserAgentString(MOBILE_UA);
+            CookieManager.getInstance().setAcceptCookie(true);
+            CookieManager.getInstance().setAcceptThirdPartyCookies(signupWeb, true);
+            signupWeb.setWebViewClient(new WebViewClient());
+            signupPane.addView(signupWeb, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+            root.addView(signupPane, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        signupTitle.setText("Юз: @" + name);
+        copyClaim();
+        signupPane.setVisibility(View.VISIBLE);
+        signupWeb.loadUrl("https://www.tiktok.com/signup");
+    }
+
+    private void hideSignup() {
+        if (signupPane != null) {
+            signupPane.setVisibility(View.GONE);
+            signupWeb.loadUrl("about:blank");
         }
     }
 
@@ -129,6 +244,19 @@ public class MainActivity extends Activity {
                             }
                         }
                     });
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void claim(final String name) {
+            if (name == null || !name.matches("[a-z0-9_.]{2,24}")) {
+                return;
+            }
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    showSignup(name);
                 }
             });
         }
@@ -187,6 +315,14 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (signupPane != null && signupPane.getVisibility() == View.VISIBLE) {
+            if (signupWeb.canGoBack()) {
+                signupWeb.goBack();
+            } else {
+                hideSignup();
+            }
+            return;
+        }
         if (web.canGoBack()) {
             web.goBack();
         } else {

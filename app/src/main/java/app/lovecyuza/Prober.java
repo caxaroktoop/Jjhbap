@@ -19,8 +19,13 @@ public final class Prober {
 
     /** Возвращает "free", "taken" или "unknown". */
     public static String probe(String name) {
+        return probeDetail(name)[0];
+    }
+
+    /** Возвращает {результат, пояснение для журнала}. */
+    public static String[] probeDetail(String name) {
         if (name == null || !name.matches("[a-z0-9_.]{2,24}")) {
-            return "unknown";
+            return new String[]{"unknown", "некорректное имя"};
         }
         HttpURLConnection conn = null;
         try {
@@ -37,20 +42,23 @@ public final class Prober {
             String body = in == null ? "" : readLimited(in, 900000);
             String low = body.toLowerCase(Locale.ROOT);
 
-            // Сначала ищем признаки существующего аккаунта.
+            int idx = low.indexOf("\"webapp.user-detail\"");
+            String seg = idx >= 0 ? low.substring(idx, Math.min(low.length(), idx + 400)) : "";
+
             if (low.contains("\"uniqueid\":\"" + name + "\"")
-                    || low.contains("\"webapp.user-detail\":{\"statuscode\":0")
-                    || low.contains("\"followercount\"")) {
-                return "taken";
+                    || seg.contains("\"statuscode\":0")) {
+                return new String[]{"taken", "аккаунт найден, http " + code};
             }
-            // Свободным считаем юз только при точном ответе TikTok "пользователь не найден".
-            // Код 404 сам по себе ничего не доказывает: так TikTok отвечает и на блокировку.
-            if (low.contains("\"webapp.user-detail\":{\"statuscode\":10221")) {
-                return "free";
+            if (seg.contains("\"statuscode\":10221") || seg.contains("user_not_exist")) {
+                return new String[]{"free", "аккаунт не найден, http " + code};
             }
-            return "unknown";
+            String why = idx >= 0
+                    ? "непонятный ответ TikTok, http " + code + ", " + seg.substring(0, Math.min(seg.length(), 60))
+                    : "TikTok не отдал данные профиля (возможно блокировка), http " + code
+                    + ", размер " + body.length();
+            return new String[]{"unknown", why};
         } catch (Exception e) {
-            return "unknown";
+            return new String[]{"unknown", "нет связи: " + e.getClass().getSimpleName()};
         } finally {
             if (conn != null) {
                 conn.disconnect();

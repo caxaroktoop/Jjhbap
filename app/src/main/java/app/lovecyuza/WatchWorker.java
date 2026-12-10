@@ -20,6 +20,10 @@ import androidx.work.WorkerParameters;
 
 import org.json.JSONArray;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
 import java.util.concurrent.TimeUnit;
 
 /** Фоновая проверка юзов из списка слежки. Когда юз свободен, шлёт 5 уведомлений. */
@@ -44,7 +48,9 @@ public class WatchWorker extends Worker {
             JSONArray found = new JSONArray(sp.getString("found", "[]"));
             for (int i = 0; i < watch.length(); i++) {
                 String name = watch.getString(i);
-                if ("free".equals(Prober.probe(name))) {
+                String[] r = Prober.probeDetail(name);
+                addLog(sp, name, r[0], r[1]);
+                if ("free".equals(r[0])) {
                     found.put(name);
                     notifyFree(ctx, name);
                 } else {
@@ -59,6 +65,19 @@ public class WatchWorker extends Worker {
         } catch (Exception ignored) {
         }
         return Result.success();
+    }
+
+    /** Журнал последних проверок, чтобы было видно, что происходит в фоне. */
+    static void addLog(SharedPreferences sp, String name, String result, String note) {
+        String time = new SimpleDateFormat("dd.MM HH:mm", Locale.US).format(new Date());
+        String line = time + " @" + name + ": " + result + " (" + note + ")";
+        String old = sp.getString("log", "");
+        String[] parts = old.isEmpty() ? new String[0] : old.split("\n");
+        StringBuilder sb = new StringBuilder(line);
+        for (int i = 0; i < parts.length && i < 7; i++) {
+            sb.append("\n").append(parts[i]);
+        }
+        sp.edit().putString("log", sb.toString()).apply();
     }
 
     static void notifyFree(Context ctx, String name) {

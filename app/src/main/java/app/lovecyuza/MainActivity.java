@@ -274,6 +274,11 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String getLog() {
+            return prefs().getString("log", "");
+        }
+
+        @JavascriptInterface
         public String getFound() {
             return prefs().getString("found", "[]");
         }

@@ -88,6 +88,8 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
 .item .acts button[aria-pressed="true"].t { background: var(--taken-bg); color: var(--taken); border-color: var(--taken); }
 .empty { color: var(--muted); padding: 18px; text-align: center; border: 1px dashed var(--line); border-radius: 12px; }
 .theme { justify-self: start; }
+.log { margin: 0; font-family: var(--font-mono); font-size: 0.75rem; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.log:empty { display: none; }
 .item .acts a.claim { background: var(--accent); color: var(--accent-fg); }
 </style>
 
@@ -136,6 +138,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
       <button type="button" id="watchNow">Проверить сейчас</button>
       <button type="button" id="notifTest">Проверить уведомления</button>
     </div>
+    <pre class="log" id="watchLog" aria-live="polite"></pre>
     <p class="note" id="watchNote">Приложение проверяет эти юзы в фоне примерно раз в 15 минут. Когда юз освободится, придёт 5 уведомлений подряд. На некоторых телефонах (например, Xiaomi) нужно разрешить приложению автозапуск и убрать ограничение батареи, иначе система остановит проверку.</p>
   </section>
 
@@ -482,6 +485,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
   function refreshWatch() {
     if (!bridge) return;
     watchList = readBridge("getWatch"); foundList = readBridge("getFound"); renderWatch();
+    try { var lg = bridge.getLog(); $("watchLog").textContent = lg ? "Последние проверки:\n" + lg : ""; } catch (e) {}
   }
   function addWatch(raw) {
     var n = cleanName(raw);
@@ -510,7 +514,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
     if (!bridge) return;
     try { bridge.checkNow(); } catch (e) {}
     elWatchNote.textContent = "Проверка запущена. Если юз свободен, придут уведомления.";
-    setTimeout(refreshWatch, 20000);
+    setTimeout(refreshWatch, 6000); setTimeout(refreshWatch, 20000);
   });
   $("notifTest").addEventListener("click", function () {
     if (!bridge) return;

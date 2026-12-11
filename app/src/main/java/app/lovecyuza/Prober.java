@@ -7,7 +7,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
-/** Проверка юзернейма на странице TikTok. */
+/** Проверка юзернейма на странице TikTok или Instagram. */
 public final class Prober {
 
     private static final String UA =
@@ -18,25 +18,33 @@ public final class Prober {
     }
 
     /** Возвращает "free", "taken" или "unknown". */
-    public static String probe(String name) {
-        return probeDetail(name)[0];
+    public static String probe(String plat, String name) {
+        return probeDetail(plat, name)[0];
     }
 
     /** Возвращает {результат, пояснение для журнала}. */
-    public static String[] probeDetail(String name) {
-        if (name == null || !name.matches("[a-z0-9_.]{2,24}")) {
+    public static String[] probeDetail(String plat, String name) {
+        if (name == null || !name.matches("[a-z0-9_.]{2,30}")) {
             return new String[]{"unknown", "некорректное имя"};
         }
+        return "ig".equals(plat) ? probeInstagram(name) : probeTikTok(name);
+    }
+
+    private static HttpURLConnection open(String url) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
+        conn.setInstanceFollowRedirects(true);
+        conn.setConnectTimeout(10000);
+        conn.setReadTimeout(10000);
+        conn.setRequestProperty("User-Agent", UA);
+        conn.setRequestProperty("Accept-Language", "en-US,en;q=0.9");
+        conn.setRequestProperty("Accept", "text/html,application/xhtml+xml");
+        return conn;
+    }
+
+    private static String[] probeTikTok(String name) {
         HttpURLConnection conn = null;
         try {
-            conn = (HttpURLConnection) new URL("https://www.tiktok.com/@" + name).openConnection();
-            conn.setInstanceFollowRedirects(true);
-            conn.setConnectTimeout(10000);
-            conn.setReadTimeout(10000);
-            conn.setRequestProperty("User-Agent", UA);
-            conn.setRequestProperty("Accept-Language", "en-US,en;q=0.9");
-            conn.setRequestProperty("Accept", "text/html,application/xhtml+xml");
-
+            conn = open("https://www.tiktok.com/@" + name);
             int code = conn.getResponseCode();
             InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
             String body = in == null ? "" : readLimited(in, 900000);
@@ -57,6 +65,38 @@ public final class Prober {
                     : "TikTok не отдал данные профиля (возможно блокировка), http " + code
                     + ", размер " + body.length();
             return new String[]{"unknown", why};
+        } catch (Exception e) {
+            return new String[]{"unknown", "нет связи: " + e.getClass().getSimpleName()};
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
+    private static String[] probeInstagram(String name) {
+        HttpURLConnection conn = null;
+        try {
+            conn = open("https://www.instagram.com/" + name + "/");
+            int code = conn.getResponseCode();
+            String finalUrl = conn.getURL() == null ? "" : conn.getURL().toString().toLowerCase(Locale.ROOT);
+            InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            String body = in == null ? "" : readLimited(in, 900000);
+            String low = body.toLowerCase(Locale.ROOT);
+
+            if (finalUrl.contains("/accounts/login")) {
+                return new String[]{"unknown", "Instagram просит войти в аккаунт, http " + code};
+            }
+            if (low.contains("\"username\":\"" + name + "\"")
+                    || low.contains("content=\"https://www.instagram.com/" + name + "/\"")) {
+                return new String[]{"taken", "аккаунт найден, http " + code};
+            }
+            if (code == 404 && (low.contains("isn't available") || low.contains("isn&#039;t available")
+                    || low.contains("page not found"))) {
+                return new String[]{"free", "страница не найдена, http " + code};
+            }
+            return new String[]{"unknown", "Instagram не отдал данные профиля (возможно блокировка), http "
+                    + code + ", размер " + body.length()};
         } catch (Exception e) {
             return new String[]{"unknown", "нет связи: " + e.getClass().getSimpleName()};
         } finally {

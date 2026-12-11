@@ -88,6 +88,9 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
 .item .acts button[aria-pressed="true"].t { background: var(--taken-bg); color: var(--taken); border-color: var(--taken); }
 .empty { color: var(--muted); padding: 18px; text-align: center; border: 1px dashed var(--line); border-radius: 12px; }
 .theme { justify-self: start; }
+.plats { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 14px; }
+.plats button { padding: 8px 16px; font-weight: 600; }
+.plats button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .log { margin: 0; font-family: var(--font-mono); font-size: 0.75rem; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 .log:empty { display: none; }
 .item .acts a.claim { background: var(--accent); color: var(--accent-fg); }
@@ -96,7 +99,11 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
 <main>
   <header>
     <h1>Ловец юза</h1>
-    <p class="lead">Впиши любимые слова. Приложение соберёт из них варианты юзернейма для TikTok, а ты отметишь, какие свободны.</p>
+    <p class="lead" id="lead">Впиши любимые слова. Приложение соберёт из них варианты юзернейма для TikTok, а ты отметишь, какие свободны.</p>
+    <div class="plats" role="group" aria-label="Платформа">
+      <button type="button" data-p="tt" aria-pressed="true">TikTok</button>
+      <button type="button" data-p="ig" aria-pressed="false">Instagram</button>
+    </div>
   </header>
 
   <section>
@@ -106,7 +113,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
       <button class="primary" type="submit">Добавить</button>
     </form>
     <div class="chips" id="chips"></div>
-    <p class="note">Слова сейчас примерные. Удали и добавь свои. Русские слова переводятся в латиницу, потому что юз в TikTok пишется латиницей, цифрами, точкой и подчёркиванием.</p>
+    <p class="note" id="wordsNote">Слова сейчас примерные. Удали и добавь свои. Русские слова переводятся в латиницу, потому что юз в TikTok пишется латиницей, цифрами, точкой и подчёркиванием.</p>
   </section>
 
   <section>
@@ -161,7 +168,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
     </div>
     <div class="list" id="list"></div>
     <div class="row"><button type="button" id="more" hidden>Показать ещё</button></div>
-    <p class="note">Кнопка «Проверить» открывает профиль в TikTok в новой вкладке. Если там написано, что аккаунт не найден, юз, скорее всего, свободен. Кнопка «Найти свободные» проверяет варианты сама, а статус можно поменять вручную. Автопроверка может ошибаться, поэтому перед регистрацией открой профиль сам. Даже у свободного юза бывают ограничения: недавно удалённые и зарезервированные имена зарегистрировать не получится.</p>
+    <p class="note" id="listNote">Кнопка «Проверить» открывает профиль в TikTok в новой вкладке. Если там написано, что аккаунт не найден, юз, скорее всего, свободен. Кнопка «Найти свободные» проверяет варианты сама, а статус можно поменять вручную. Автопроверка может ошибаться, поэтому перед регистрацией открой профиль сам. Даже у свободного юза бывают ограничения: недавно удалённые и зарезервированные имена зарегистрировать не получится.</p>
   </section>
 
   <button class="theme" type="button" id="theme">Сменить тему</button>
@@ -179,6 +186,26 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
   var MAP = { "а":"a","б":"b","в":"v","г":"g","д":"d","е":"e","ё":"e","ж":"zh","з":"z","и":"i","й":"y","к":"k","л":"l","м":"m","н":"n","о":"o","п":"p","р":"r","с":"s","т":"t","у":"u","ф":"f","х":"h","ц":"ts","ч":"ch","ш":"sh","щ":"sch","ъ":"","ы":"y","ь":"","э":"e","ю":"yu","я":"ya" };
 
   var words = [], status = {}, filter = "all", shown = PAGE, order = null, all = [];
+
+  var PLATS = {
+    tt: { name: "TikTok", max: 24, url: function (n) { return "https://www.tiktok.com/@" + encodeURIComponent(n); }, edit: "Профиль > Изменить профиль > Имя пользователя" },
+    ig: { name: "Instagram", max: 30, url: function (n) { return "https://www.instagram.com/" + encodeURIComponent(n) + "/"; }, edit: "Профиль > Редактировать профиль > Имя пользователя" }
+  };
+  var PLAT_KEY = "lovec-yuza-plat";
+  var plat = "tt";
+  try { var sp0 = localStorage.getItem(PLAT_KEY); if (sp0 === "ig" || sp0 === "tt") plat = sp0; } catch (e) {}
+  function PL() { return PLATS[plat]; }
+  function statKey() { return plat === "tt" ? STAT_KEY : "lovec-yuza-status-ig-v1"; }
+  function loadStatus() { var st = loadJSON(statKey(), {}); status = (st && typeof st === "object") ? st : {}; }
+  function applyPlatform() {
+    var P = PL();
+    $("lead").textContent = "Впиши любимые слова. Приложение соберёт из них варианты юзернейма для " + P.name + ", а ты отметишь, какие свободны.";
+    $("wordsNote").textContent = "Слова сейчас примерные. Удали и добавь свои. Русские слова переводятся в латиницу, потому что юз в " + P.name + " пишется латиницей, цифрами, точкой и подчёркиванием.";
+    $("listNote").textContent = "Кнопка «Проверить» открывает профиль в " + P.name + " в новой вкладке. Если там написано, что аккаунт не найден, юз, скорее всего, свободен. Кнопка «Найти свободные» проверяет варианты сама, а статус можно поменять вручную. Автопроверка может ошибаться, поэтому перед регистрацией открой профиль сам. Даже у свободного юза бывают ограничения: недавно удалённые и зарезервированные имена зарегистрировать не получится.";
+    $("maxLen").max = P.max;
+    $("watchName").placeholder = "Нужный юз для " + P.name + ", например aku";
+    document.querySelectorAll(".plats button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.p === plat ? "true" : "false"); });
+  }
 
   function loadJSON(k, fallback) {
     try { var r = localStorage.getItem(k); if (r) return JSON.parse(r); } catch (e) {}
@@ -204,7 +231,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
   function generate() {
     var base = [];
     words.forEach(function (w) { var n = norm(w); if (n && base.indexOf(n) === -1) base.push(n); });
-    var max = Math.min(24, Math.max(3, parseInt($("maxLen").value, 10) || 14));
+    var max = Math.min(PL().max, Math.max(3, parseInt($("maxLen").value, 10) || 14));
     var seps = [];
     if (opt("oJoin")) seps.push("");
     if (opt("oUnd")) seps.push("_");
@@ -300,8 +327,8 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
       top.appendChild(nm); top.appendChild(ln);
       var acts = document.createElement("div"); acts.className = "acts";
       var link = document.createElement("a");
-      link.href = "https://www.tiktok.com/@" + encodeURIComponent(n);
-      link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = "Проверить в TikTok";
+      link.href = PL().url(n);
+      link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = "Проверить в " + PL().name;
       var f = document.createElement("button"); f.type = "button"; f.className = "f"; f.textContent = "Свободен";
       f.setAttribute("aria-pressed", s === "free" ? "true" : "false"); f.dataset.n = n; f.dataset.s = "free";
       var t = document.createElement("button"); t.type = "button"; t.className = "t"; t.textContent = "Занят";
@@ -314,7 +341,8 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
       }
       if (s === "free") {
         var claim = document.createElement("a");
-        claim.className = "claim"; claim.href = "https://www.tiktok.com/signup";
+        claim.className = "claim"; claim.href = plat === "ig" ? "https://www.instagram.com/accounts/emailsignup/" : "https://www.tiktok.com/signup";
+        claim.dataset.p = plat;
         claim.target = "_blank"; claim.rel = "noopener noreferrer";
         claim.textContent = "Занять этот юз"; claim.dataset.n = n;
         acts.appendChild(claim);
@@ -333,10 +361,10 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
   elList.addEventListener("click", function (e) {
     var cl = e.target.closest("a.claim");
     if (cl) {
-      if (window.LovecAndroid) { e.preventDefault(); try { window.LovecAndroid.claim(cl.dataset.n); } catch (err) {} return; }
+      if (window.LovecAndroid) { e.preventDefault(); try { window.LovecAndroid.claim(cl.dataset.p || plat, cl.dataset.n); } catch (err) {} return; }
       try { navigator.clipboard.writeText(cl.dataset.n); } catch (err) {}
       var inf = document.getElementById("autoInfo");
-      if (inf) inf.textContent = "Юз @" + cl.dataset.n + " скопирован. Зарегистрируйся в TikTok, потом открой Профиль > Изменить профиль > Имя пользователя и вставь его.";
+      if (inf) inf.textContent = "Юз @" + cl.dataset.n + " скопирован. Зарегистрируйся в " + PL().name + ", потом открой " + PL().edit + " и вставь его.";
       return;
     }
     var b = e.target.closest("button"); if (!b) return;
@@ -356,7 +384,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
     }
     var s = b.dataset.s;
     if (status[n] === s) delete status[n]; else status[n] = s;
-    saveJSON(STAT_KEY, status);
+    saveJSON(statKey(), status);
     renderList();
   });
 
@@ -409,7 +437,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
     setInfo("Проверяю @" + name + "... Проверено: " + checkedN + ", свободных: " + found + ".");
     clearTimeout(pendingTimer);
     pendingTimer = setTimeout(function () { window.__yuzResult(name, "unknown"); }, 15000);
-    try { window.LovecAndroid.check(name); } catch (e) { window.__yuzResult(name, "unknown"); }
+    try { window.LovecAndroid.check(plat, name); } catch (e) { window.__yuzResult(name, "unknown"); }
   }
   window.__yuzResult = function (name, res) {
     if (!running || pendingName !== name) return;
@@ -418,10 +446,10 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
     if (res === "free") { status[name] = "free"; found++; unknownRow = 0; }
     else if (res === "taken") { status[name] = "taken"; unknownRow = 0; }
     else { unknownRow++; }
-    saveJSON(STAT_KEY, status);
+    saveJSON(statKey(), status);
     renderList();
     if (unknownRow >= 5) {
-      stopAuto("TikTok не отвечает или просит проверку. Попробуй позже или проверяй вручную кнопкой «Проверить в TikTok». Свободных найдено: " + found + ".");
+      stopAuto(PL().name + " не отвечает или просит проверку. Попробуй позже или проверяй вручную кнопкой «Проверить в " + PL().name + "». Свободных найдено: " + found + ".");
       return;
     }
     setTimeout(nextCheck, 700);
@@ -446,7 +474,9 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
   var elWatchChips = $("watchChips"), elFound = $("foundBox"), elWatchNote = $("watchNote");
   var WATCH_NOTE = elWatchNote.textContent;
 
-  function readBridge(fn) { try { var r = JSON.parse(bridge[fn]()); return Array.isArray(r) ? r : []; } catch (e) { return []; } }
+  function readBridge(fn) { try { var r = JSON.parse(bridge[fn]()); return Array.isArray(r) ? r.map(function (x) { return String(x).indexOf(":") > 0 ? String(x) : "tt:" + x; }) : []; } catch (e) { return []; } }
+  function entP(e) { return e.slice(0, e.indexOf(":")); }
+  function entN(e) { return e.slice(e.indexOf(":") + 1); }
   function saveWatch() { try { bridge.setWatch(JSON.stringify(watchList)); } catch (e) {} }
   function cleanName(s) {
     s = s.toLowerCase().replace(/^@/, "");
@@ -458,7 +488,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
     elWatchChips.innerHTML = "";
     watchList.forEach(function (n, i) {
       var chip = document.createElement("span"); chip.className = "chip";
-      var w = document.createElement("span"); w.className = "w"; w.textContent = "@" + n;
+      var w = document.createElement("span"); w.className = "w"; w.textContent = (entP(n) === "ig" ? "IG " : "TT ") + "@" + entN(n);
       var d = document.createElement("button"); d.type = "button"; d.textContent = "×";
       d.setAttribute("aria-label", "Перестать следить за " + n);
       d.addEventListener("click", function () { watchList.splice(i, 1); saveWatch(); renderWatch(); });
@@ -468,11 +498,12 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
     foundList.forEach(function (n) {
       var item = document.createElement("div"); item.className = "item free";
       var top = document.createElement("div"); top.className = "top";
-      var nm = document.createElement("span"); nm.className = "name"; nm.textContent = "@" + n + " освободился";
+      var nm = document.createElement("span"); nm.className = "name"; nm.textContent = "@" + entN(n) + " освободился (" + PLATS[entP(n)].name + ")";
       top.appendChild(nm);
       var acts = document.createElement("div"); acts.className = "acts";
-      var claim = document.createElement("a"); claim.className = "claim"; claim.href = "https://www.tiktok.com/signup";
-      claim.target = "_blank"; claim.rel = "noopener noreferrer"; claim.textContent = "Занять этот юз"; claim.dataset.n = n;
+      var claim = document.createElement("a"); claim.className = "claim";
+      claim.href = entP(n) === "ig" ? "https://www.instagram.com/accounts/emailsignup/" : "https://www.tiktok.com/signup";
+      claim.target = "_blank"; claim.rel = "noopener noreferrer"; claim.textContent = "Занять этот юз"; claim.dataset.n = entN(n); claim.dataset.p = entP(n);
       var rm = document.createElement("button"); rm.type = "button"; rm.textContent = "Убрать";
       rm.addEventListener("click", function () {
         try { bridge.removeFound(n); } catch (e) {}
@@ -489,12 +520,13 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
   }
   function addWatch(raw) {
     var n = cleanName(raw);
-    if (n.length < 2 || n.length > 24 || n.slice(-1) === "." || n.indexOf("..") !== -1) {
-      elWatchNote.textContent = "Такой юз не подойдёт. Нужно от 2 до 24 символов: латиница, цифры, точка и подчёркивание.";
+    if (n.length < 2 || n.length > PL().max || n.slice(-1) === "." || n.indexOf("..") !== -1) {
+      elWatchNote.textContent = "Такой юз не подойдёт. Нужно от 2 до " + PL().max + " символов: латиница, цифры, точка и подчёркивание.";
       return;
     }
     elWatchNote.textContent = WATCH_NOTE;
-    if (watchList.indexOf(n) === -1) { watchList.push(n); saveWatch(); }
+    var entry = plat + ":" + n;
+    if (watchList.indexOf(entry) === -1) { watchList.push(entry); saveWatch(); }
     renderWatch();
   }
   if (!bridge) {
@@ -524,15 +556,29 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
   elFound.addEventListener("click", function (e) {
     var cl = e.target.closest("a.claim");
     if (cl) {
-      if (window.LovecAndroid) { e.preventDefault(); try { window.LovecAndroid.claim(cl.dataset.n); } catch (err) {} return; }
+      if (window.LovecAndroid) { e.preventDefault(); try { window.LovecAndroid.claim(cl.dataset.p || plat, cl.dataset.n); } catch (err) {} return; }
       try { navigator.clipboard.writeText(cl.dataset.n); } catch (err) {}
     }
   });
 
   var saved = loadJSON(WORDS_KEY, null);
   words = Array.isArray(saved) ? saved : DEFAULT_WORDS.slice();
-  var st = loadJSON(STAT_KEY, {});
-  status = (st && typeof st === "object") ? st : {};
+  loadStatus();
+  applyPlatform();
+  document.querySelectorAll(".plats button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      if (b.dataset.p === plat) return;
+      if (running) stopAuto("Остановлено при смене платформы.");
+      plat = b.dataset.p;
+      try { localStorage.setItem(PLAT_KEY, plat); } catch (e) {}
+      filter = "all";
+      document.querySelectorAll(".tabs button").forEach(function (x) { x.setAttribute("aria-pressed", x.dataset.f === "all" ? "true" : "false"); });
+      setInfo("");
+      loadStatus();
+      applyPlatform();
+      rebuild();
+    });
+  });
   rebuild();
 })();
 </script>

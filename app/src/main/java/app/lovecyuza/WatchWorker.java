@@ -47,14 +47,17 @@ public class WatchWorker extends Worker {
             JSONArray keep = new JSONArray();
             JSONArray found = new JSONArray(sp.getString("found", "[]"));
             for (int i = 0; i < watch.length(); i++) {
-                String name = watch.getString(i);
-                String[] r = Prober.probeDetail(name);
-                addLog(sp, name, r[0], r[1]);
+                String entry = watch.getString(i);
+                int c = entry.indexOf(':');
+                String plat = c > 0 ? entry.substring(0, c) : "tt";
+                String name = c > 0 ? entry.substring(c + 1) : entry;
+                String[] r = Prober.probeDetail(plat, name);
+                addLog(sp, name, r[0], ("ig".equals(plat) ? "Instagram" : "TikTok") + ": " + r[1]);
                 if ("free".equals(r[0])) {
-                    found.put(name);
-                    notifyFree(ctx, name);
+                    found.put(plat + ":" + name);
+                    notifyFree(ctx, plat, name);
                 } else {
-                    keep.put(name);
+                    keep.put(entry);
                 }
                 Thread.sleep(700);
             }
@@ -80,7 +83,7 @@ public class WatchWorker extends Worker {
         sp.edit().putString("log", sb.toString()).apply();
     }
 
-    static void notifyFree(Context ctx, String name) {
+    static void notifyFree(Context ctx, String plat, String name) {
         NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) {
             return;
@@ -96,12 +99,13 @@ public class WatchWorker extends Worker {
         for (int i = 1; i <= COUNT; i++) {
             Notification n = new Notification.Builder(ctx, CHANNEL)
                     .setSmallIcon(R.drawable.ic_notify)
-                    .setContentTitle("Юз @" + name + " свободен (" + i + "/" + COUNT + ")")
+                    .setContentTitle("Юз @" + name + " свободен в " + ("ig".equals(plat) ? "Instagram" : "TikTok")
+                            + " (" + i + "/" + COUNT + ")")
                     .setContentText("Скорее регистрируй: открой приложение и нажми «Занять этот юз».")
                     .setContentIntent(pi)
                     .setAutoCancel(true)
                     .build();
-            nm.notify(Math.abs(name.hashCode() % 100000) * 10 + i, n);
+            nm.notify(Math.abs((plat + name).hashCode() % 100000) * 10 + i, n);
         }
     }
 

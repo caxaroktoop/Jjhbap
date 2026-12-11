@@ -120,8 +120,9 @@ public class MainActivity extends Activity {
     }
 
     /** Окно регистрации TikTok внутри приложения. Данные и подтверждения вводишь ты сам. */
-    private void showSignup(String name) {
+    private void showSignup(String plat, String name) {
         claimName = name;
+        boolean ig = "ig".equals(plat);
         if (signupPane == null) {
             signupPane = new LinearLayout(this);
             signupPane.setOrientation(LinearLayout.VERTICAL);
@@ -164,6 +165,7 @@ public class MainActivity extends Activity {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             TextView hint = new TextView(this);
+            hint.setTag("hint");
             hint.setTextColor(Color.parseColor("#A79EB5"));
             hint.setTextSize(13);
             hint.setPadding(dp(12), 0, dp(12), dp(8));
@@ -185,10 +187,18 @@ public class MainActivity extends Activity {
             root.addView(signupPane, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
-        signupTitle.setText("Юз: @" + name);
+        signupTitle.setText("Юз: @" + name + (ig ? " (Instagram)" : " (TikTok)"));
+        TextView hintView = signupPane.findViewWithTag("hint");
+        if (hintView != null) {
+            hintView.setText(ig
+                    ? "Зарегистрируйся как обычно. Потом открой Профиль > Редактировать профиль > "
+                    + "Имя пользователя и вставь скопированный юз."
+                    : "Зарегистрируйся как обычно. Потом открой Профиль > Изменить профиль > "
+                    + "Имя пользователя и вставь скопированный юз.");
+        }
         copyClaim();
         signupPane.setVisibility(View.VISIBLE);
-        signupWeb.loadUrl("https://www.tiktok.com/signup");
+        signupWeb.loadUrl(ig ? "https://www.instagram.com/accounts/emailsignup/" : "https://www.tiktok.com/signup");
     }
 
     private void hideSignup() {
@@ -209,7 +219,7 @@ public class MainActivity extends Activity {
             JSONArray in = new JSONArray(json);
             for (int i = 0; i < in.length() && out.length() < 20; i++) {
                 String n = in.optString(i, "");
-                if (n.matches("[a-z0-9_.]{2,24}") && !n.endsWith(".") && !n.contains("..")) {
+                if (n.matches("(?:(?:tt|ig):)?[a-z0-9_.]{2,30}") && !n.endsWith(".") && !n.contains("..")) {
                     boolean dup = false;
                     for (int j = 0; j < out.length(); j++) {
                         if (n.equals(out.optString(j))) {
@@ -226,14 +236,19 @@ public class MainActivity extends Activity {
         return out;
     }
 
+    /** Записи слежки хранятся как "платформа:имя". Старые записи без платформы считаются TikTok. */
+    private static String normEntry(String e) {
+        return e != null && e.contains(":") ? e : "tt:" + e;
+    }
+
     /** Мост для страницы. */
     private class Bridge {
         @JavascriptInterface
-        public void check(final String name) {
+        public void check(final String plat, final String name) {
             pool.execute(new Runnable() {
                 @Override
                 public void run() {
-                    final String result = Prober.probe(name);
+                    final String result = Prober.probe(plat, name);
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
@@ -249,14 +264,14 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void claim(final String name) {
-            if (name == null || !name.matches("[a-z0-9_.]{2,24}")) {
+        public void claim(final String plat, final String name) {
+            if (name == null || !name.matches("[a-z0-9_.]{2,30}")) {
                 return;
             }
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    showSignup(name);
+                    showSignup(plat, name);
                 }
             });
         }
@@ -288,7 +303,7 @@ public class MainActivity extends Activity {
             JSONArray old = clean(prefs().getString("found", "[]"));
             JSONArray out = new JSONArray();
             for (int i = 0; i < old.length(); i++) {
-                if (!old.optString(i).equals(name)) {
+                if (!normEntry(old.optString(i)).equals(normEntry(name))) {
                     out.put(old.optString(i));
                 }
             }
@@ -302,7 +317,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void testNotify() {
-            WatchWorker.notifyFree(MainActivity.this, "test");
+            WatchWorker.notifyFree(MainActivity.this, "tt", "test");
         }
     }
 

@@ -203,6 +203,10 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
     $("wordsNote").textContent = "Слова сейчас примерные. Удали и добавь свои. Русские слова переводятся в латиницу, потому что юз в " + P.name + " пишется латиницей, цифрами, точкой и подчёркиванием.";
     $("listNote").textContent = "Кнопка «Проверить» открывает профиль в " + P.name + " в новой вкладке. Если там написано, что аккаунт не найден, юз, скорее всего, свободен. Кнопка «Найти свободные» проверяет варианты сама, а статус можно поменять вручную. Автопроверка может ошибаться, поэтому перед регистрацией открой профиль сам. Даже у свободного юза бывают ограничения: недавно удалённые и зарезервированные имена зарегистрировать не получится.";
     $("maxLen").max = P.max;
+    var ig = plat === "ig";
+    $("auto").hidden = ig;
+    if (ig) $("stop").hidden = true;
+    setInfo(ig ? "В Instagram автопоиск и слежка недоступны: он не показывает профили без входа в аккаунт. Открывай варианты кнопкой «Проверить в Instagram» и отмечай «Свободен» или «Занят» сам." : "");
     $("watchName").placeholder = "Нужный юз для " + P.name + ", например aku";
     document.querySelectorAll(".plats button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.p === plat ? "true" : "false"); });
   }
@@ -335,7 +339,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
       t.setAttribute("aria-pressed", s === "taken" ? "true" : "false"); t.dataset.n = n; t.dataset.s = "taken";
       var c = document.createElement("button"); c.type = "button"; c.className = "copy"; c.textContent = "Копировать"; c.dataset.n = n;
       acts.appendChild(link); acts.appendChild(f); acts.appendChild(t); acts.appendChild(c);
-      if (s !== "free") {
+      if (s !== "free" && plat !== "ig") {
         var wb = document.createElement("button"); wb.type = "button"; wb.className = "watchbtn";
         wb.textContent = "Следить"; wb.dataset.n = n; acts.appendChild(wb);
       }
@@ -519,6 +523,7 @@ button.primary { background: var(--accent); color: var(--accent-fg); border-colo
     try { var lg = bridge.getLog(); $("watchLog").textContent = lg ? "Последние проверки:\n" + lg : ""; } catch (e) {}
   }
   function addWatch(raw) {
+    if (plat === "ig") { elWatchNote.textContent = "Слежка для Instagram недоступна: Instagram не даёт проверять юзы без входа. Слежка работает для TikTok."; return; }
     var n = cleanName(raw);
     if (n.length < 2 || n.length > PL().max || n.slice(-1) === "." || n.indexOf("..") !== -1) {
       elWatchNote.textContent = "Такой юз не подойдёт. Нужно от 2 до " + PL().max + " символов: латиница, цифры, точка и подчёркивание.";
